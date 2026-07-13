@@ -68,7 +68,7 @@ The app supports various configuration options through the UI:
 
 ## 📝 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is only for educational purposes.
 
 ## 🙏 Acknowledgments
 
