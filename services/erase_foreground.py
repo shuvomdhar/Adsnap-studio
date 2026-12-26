@@ -39,15 +39,8 @@ def erase_foreground(
         raise ValueError("Either image_data or image_url must be provided")
     
     try:
-        print(f"Making request to: {url}")
-        print(f"Headers: {headers}")
-        print(f"Data: {data}")
-        
         response = requests.post(url, headers=headers, json=data)
         response.raise_for_status()
-        
-        print(f"Response status: {response.status_code}")
-        print(f"Response body: {response.text}")
         
         return response.json()
     except Exception as e:

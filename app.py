@@ -11,7 +11,7 @@ from services import (
     generate_hd_image,
     erase_foreground
 )
-from PIL import Image
+from PIL import Image, ImageFilter
 import io
 import requests
 import json
@@ -19,7 +19,6 @@ import time
 import base64
 from streamlit_drawable_canvas import st_canvas
 import numpy as np
-from services.erase_foreground import erase_foreground
 
 # Configure Streamlit page
 st.set_page_config(
@@ -30,20 +29,25 @@ st.set_page_config(
 )
 
 # Load environment variables
-print("Loading environment variables...")
-load_dotenv(verbose=True)  # Add verbose=True to see loading details
+load_dotenv()
 
-# Debug: Print environment variable status
-api_key = os.getenv("BRIA_API_KEY")
-print(f"API Key present: {bool(api_key)}")
-print(f"API Key value: {api_key if api_key else 'Not found'}")
-print(f"Current working directory: {os.getcwd()}")
-print(f".env file exists: {os.path.exists('.env')}")
+
+def get_secret_api_key():
+    """Get the API key from Streamlit secrets or environment variables."""
+    try:
+        if st.secrets.load_if_toml_exists():
+            secret = st.secrets.get("BRIA_API_KEY")
+            if secret:
+                return secret
+    except Exception:
+        pass
+    return os.getenv("BRIA_API_KEY")
+
 
 def initialize_session_state():
     """Initialize session state variables."""
     if 'api_key' not in st.session_state:
-        st.session_state.api_key = os.getenv('BRIA_API_KEY')
+        st.session_state.api_key = get_secret_api_key()
     if 'generated_images' not in st.session_state:
         st.session_state.generated_images = []
     if 'current_image' not in st.session_state:
@@ -60,7 +64,7 @@ def initialize_session_state():
 def download_image(url):
     """Download image from URL and return as bytes."""
     try:
-        response = requests.get(url)
+        response = requests.get(url, timeout=60)
         response.raise_for_status()
         return response.content
     except Exception as e:
@@ -75,8 +79,8 @@ def apply_image_filter(image, filter_type):
         if filter_type == "Grayscale":
             return img.convert('L')
         elif filter_type == "Sepia":
+            img = img.convert('RGB')
             width, height = img.size
-            pixels = img.load()
             for x in range(width):
                 for y in range(height):
                     r, g, b = img.getpixel((x, y))[:3]
@@ -88,7 +92,7 @@ def apply_image_filter(image, filter_type):
         elif filter_type == "High Contrast":
             return img.point(lambda x: x * 1.5)
         elif filter_type == "Blur":
-            return img.filter(Image.BLUR)
+            return img.filter(ImageFilter.BLUR)
         else:
             return img
     except Exception as e:
@@ -190,15 +194,9 @@ def main():
                             if result:
                                 st.session_state.enhanced_prompt = result
                                 st.success("Prompt enhanced!")
-                                st.experimental_rerun()  # Rerun to update the display
+                                st.rerun()  # Rerun to update the display
                         except Exception as e:
                             st.error(f"Error enhancing prompt: {str(e)}")
-                            
-            # Debug information
-            st.write("Debug - Session State:", {
-                "original_prompt": st.session_state.get("original_prompt"),
-                "enhanced_prompt": st.session_state.get("enhanced_prompt")
-            })
         
         with col2:
             num_images = st.slider("Number of images", 1, 4, 1)
@@ -238,9 +236,6 @@ def main():
                     )
                     
                     if result:
-                        # Debug logging
-                        st.write("Debug - Raw API Response:", result)
-                        
                         if isinstance(result, dict):
                             if "result_url" in result:
                                 st.session_state.edited_image = result["result_url"]
@@ -295,32 +290,9 @@ def main():
                     if st.button("Create Packshot"):
                         with st.spinner("Creating professional packshot..."):
                             try:
-                                # First remove background if needed
-                                # if force_rmbg:
-                                #     from services.background_service import remove_background
-                                #     bg_result = remove_background(
-                                #         st.session_state.api_key,
-                                #         uploaded_file.getvalue(),
-                                #         content_moderation=content_moderation
-                                #     )
-                                #     if bg_result and "result_url" in bg_result:
-                                #         # Download the background-removed image
-                                #         response = requests.get(bg_result["result_url"])
-                                #         if response.status_code == 200:
-                                #             image_data = response.content
-                                #         else:
-                                #             st.error("Failed to download background-removed image")
-                                #             return
-                                #     else:
-                                #         st.error("Background removal failed")
-                                #         return
-                                # else:
-                                #     image_data = uploaded_file.getvalue()
-                                
-                                # Now create packshot
                                 result = create_packshot(
                                     st.session_state.api_key,
-                                    image_data,
+                                    uploaded_file.getvalue(),
                                     background_color=bg_color,
                                     sku=sku if sku else None,
                                     force_rmbg=force_rmbg,
@@ -340,7 +312,7 @@ def main():
                 elif edit_option == "Add Shadow":
                     col_a, col_b = st.columns(2)
                     with col_a:
-                        shadow_type = st.selectbox("Shadow Type", ["Natural", "Drop"])
+                        shadow_type = st.selectbox("Shadow Type", ["Regular", "Float"])
                         bg_color = st.color_picker("Background Color (optional)", "#FFFFFF")
                         use_transparent_bg = st.checkbox("Use Transparent Background", True)
                         shadow_color = st.color_picker("Shadow Color", "#000000")
@@ -351,6 +323,8 @@ def main():
                         offset_x = st.slider("X Offset", -50, 50, 0)
                         offset_y = st.slider("Y Offset", -50, 50, 15)
                     
+                    shadow_width = 0
+                    shadow_height = 70
                     with col_b:
                         shadow_intensity = st.slider("Shadow Intensity", 0, 100, 60)
                         shadow_blur = st.slider("Shadow Blur", 0, 50, 15 if shadow_type.lower() == "regular" else 20)
@@ -397,8 +371,8 @@ def main():
                     shot_type = st.radio("Shot Type", ["Text Prompt", "Reference Image"])
                     
                     # Common settings for both types
-                    col1, col2 = st.columns(2)
-                    with col1:
+                    lifestyle_col1, lifestyle_col2 = st.columns(2)
+                    with lifestyle_col1:
                         placement_type = st.selectbox("Placement Type", [
                             "Original", "Automatic", "Manual Placement",
                             "Manual Padding", "Custom Coordinates"
@@ -428,7 +402,7 @@ def main():
                             shot_width = st.number_input("Width", 100, 2000, 1000)
                             shot_height = st.number_input("Height", 100, 2000, 1000)
                     
-                    with col2:
+                    with lifestyle_col2:
                         if placement_type == "Custom Coordinates":
                             st.subheader("Product Position")
                             fg_width = st.number_input("Product Width", 50, 1000, 500)
@@ -456,7 +430,7 @@ def main():
                     
                     if shot_type == "Text Prompt":
                         prompt = st.text_area("Describe the environment")
-                        if st.button("Generate Lifestyle Shot") and prompt:
+                        if st.button("Generate Lifestyle Shot", key="lifestyle_text_generate") and prompt:
                             with st.spinner("Generating lifestyle shot..."):
                                 try:
                                     # Convert placement selections to API format
@@ -474,7 +448,7 @@ def main():
                                         sync=sync_mode,
                                         fast=fast_mode,
                                         optimize_description=optimize_desc,
-                                        shot_size=[shot_width, shot_height] if placement_type != "Original" else [1000, 1000],
+                                        shot_size=[shot_width, shot_height] if placement_type in ["Automatic", "Manual Placement", "Custom Coordinates"] else [1000, 1000],
                                         original_quality=original_quality,
                                         exclude_elements=exclude_elements if not fast_mode else None,
                                         manual_placement_selection=manual_placements,
@@ -487,9 +461,6 @@ def main():
                                     )
                                     
                                     if result:
-                                        # Debug logging
-                                        st.write("Debug - Raw API Response:", result)
-                                        
                                         if sync_mode:
                                             if isinstance(result, dict):
                                                 if "result_url" in result:
@@ -542,14 +513,14 @@ def main():
                                                 
                                                 # Try automatic checking first
                                                 if auto_check_images(status_container):
-                                                    st.experimental_rerun()
+                                                    st.rerun()
                                                 
                                                 # Add refresh button for manual checking
                                                 if refresh_container.button("🔄 Check for Generated Images"):
                                                     with st.spinner("Checking for completed images..."):
                                                         if check_generated_images():
                                                             status_container.success("✨ Image ready!")
-                                                            st.experimental_rerun()
+                                                            st.rerun()
                                                         else:
                                                             status_container.warning(f"⏳ Still generating your image{'s' if len(urls) > 1 else ''}... Please check again in a moment.")
                                 except Exception as e:
@@ -558,7 +529,7 @@ def main():
                                         st.warning("Content moderation failed. Please ensure the content is appropriate.")
                     else:
                         ref_image = st.file_uploader("Upload Reference Image", type=["png", "jpg", "jpeg"], key="ref_upload")
-                        if st.button("Generate Lifestyle Shot") and ref_image:
+                        if st.button("Generate Lifestyle Shot", key="lifestyle_ref_generate") and ref_image:
                             with st.spinner("Generating lifestyle shot..."):
                                 try:
                                     # Convert placement selections to API format
@@ -574,7 +545,7 @@ def main():
                                         placement_type=placement_type.lower().replace(" ", "_"),
                                         num_results=num_results,
                                         sync=sync_mode,
-                                        shot_size=[shot_width, shot_height] if placement_type != "Original" else [1000, 1000],
+                                        shot_size=[shot_width, shot_height] if placement_type in ["Automatic", "Manual Placement", "Custom Coordinates"] else [1000, 1000],
                                         original_quality=original_quality,
                                         manual_placement_selection=manual_placements,
                                         padding_values=[pad_left, pad_right, pad_top, pad_bottom] if placement_type == "Manual Padding" else [0, 0, 0, 0],
@@ -588,9 +559,6 @@ def main():
                                     )
                                     
                                     if result:
-                                        # Debug logging
-                                        st.write("Debug - Raw API Response:", result)
-                                        
                                         if sync_mode:
                                             if isinstance(result, dict):
                                                 if "result_url" in result:
@@ -643,14 +611,14 @@ def main():
                                                 
                                                 # Try automatic checking first
                                                 if auto_check_images(status_container):
-                                                    st.experimental_rerun()
+                                                    st.rerun()
                                                 
                                                 # Add refresh button for manual checking
                                                 if refresh_container.button("🔄 Check for Generated Images"):
                                                     with st.spinner("Checking for completed images..."):
                                                         if check_generated_images():
                                                             status_container.success("✨ Image ready!")
-                                                            st.experimental_rerun()
+                                                            st.rerun()
                                                         else:
                                                             status_container.warning(f"⏳ Still generating your image{'s' if len(urls) > 1 else ''}... Please check again in a moment.")
                                 except Exception as e:
@@ -667,7 +635,8 @@ def main():
                             "⬇️ Download Result",
                             image_data,
                             "edited_product.png",
-                            "image/png"
+                            "image/png",
+                            key="product_download"
                         )
                 elif st.session_state.pending_urls:
                     st.info("Images are being generated. Click the refresh button above to check if they're ready.")
@@ -746,13 +715,15 @@ def main():
                         st.error("Please enter a prompt describing what to generate.")
                         return
                     
-                    if canvas_result.image_data is None:
+                    if canvas_result.image_data is None or not np.any(canvas_result.image_data):
                         st.error("Please draw a mask on the image first.")
                         return
                     
                     # Convert canvas result to mask
-                    mask_img = Image.fromarray(canvas_result.image_data.astype('uint8'), mode='RGBA')
+                    mask_img = Image.fromarray(canvas_result.image_data.astype('uint8'))
                     mask_img = mask_img.convert('L')
+                    # Resize mask to match the dimensions of the original uploaded image
+                    mask_img = mask_img.resize((img_width, img_height))
                     
                     # Convert mask to bytes
                     mask_bytes = io.BytesIO()
@@ -777,8 +748,6 @@ def main():
                             )
                             
                             if result:
-                                st.write("Debug - API Response:", result)
-                                
                                 if sync_mode:
                                     if "urls" in result and result["urls"]:
                                         st.session_state.edited_image = result["urls"][0]
@@ -823,7 +792,8 @@ def main():
                             "⬇️ Download Result",
                             image_data,
                             "generated_fill.png",
-                            "image/png"
+                            "image/png",
+                            key="fill_download"
                         )
                 elif st.session_state.pending_urls:
                     st.info("Generation in progress. Click the refresh button above to check status.")
@@ -883,7 +853,7 @@ def main():
                         with st.spinner("Erasing selected area..."):
                             try:
                                 # Convert canvas result to mask
-                                mask_img = Image.fromarray(canvas_result.image_data.astype('uint8'), mode='RGBA')
+                                mask_img = Image.fromarray(canvas_result.image_data.astype('uint8'))
                                 mask_img = mask_img.convert('L')
                                 
                                 # Convert uploaded image to bytes

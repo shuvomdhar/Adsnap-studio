@@ -1,10 +1,23 @@
 from typing import Dict, Any, Optional
+import requests
 from services import (
     lifestyle_shot_by_text,
     add_shadow,
     create_packshot,
     generate_hd_image
 )
+
+
+def _to_image_bytes(image: Optional[bytes]) -> Optional[bytes]:
+    """Return image bytes, downloading the image first if a URL was given."""
+    if image is None:
+        return None
+    if isinstance(image, bytes):
+        return image
+    response = requests.get(image, timeout=60)
+    response.raise_for_status()
+    return response.content
+
 
 def generate_ad_set(
     api_key: str,
@@ -32,6 +45,9 @@ def generate_ad_set(
         result["hd_image"] = hd_response
         image = hd_response.get("result_url")
     
+    if image:
+        image = _to_image_bytes(image)
+    
     # Create packshot if requested
     if config.get("create_packshot", False) and image:
         packshot_response = create_packshot(
@@ -46,7 +62,7 @@ def generate_ad_set(
         shadow_response = add_shadow(
             api_key=api_key,
             image_data=image,
-            shadow_type=config.get("shadow_type", "natural")
+            shadow_type=config.get("shadow_type", "regular")
         )
         result["shadow"] = shadow_response
     

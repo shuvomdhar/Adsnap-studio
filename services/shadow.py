@@ -50,7 +50,7 @@ def add_shadow(
     
     # Prepare request data
     data = {
-        'shadow_type': shadow_type,
+        'type': shadow_type,
         'shadow_color': shadow_color,
         'shadow_intensity': shadow_intensity,
         'force_rmbg': force_rmbg,
@@ -79,15 +79,8 @@ def add_shadow(
         data['sku'] = sku
     
     try:
-        print(f"Making request to: {url}")
-        print(f"Headers: {headers}")
-        print(f"Data: {data}")
-        
         response = requests.post(url, headers=headers, json=data)
         response.raise_for_status()
-        
-        print(f"Response status: {response.status_code}")
-        print(f"Response body: {response.text}")
         
         return response.json()
     except Exception as e:

@@ -78,14 +78,8 @@ def generate_hd_image(
     }
     
     try:
-        print(f"Making request to: {url}")
-        print(f"Headers: {headers}")
-        
         response = requests.post(url, headers=headers, json=data)
         response.raise_for_status()
-        
-        print(f"Response status: {response.status_code}")
-        print(f"Response body: {response.text}")
         
         return response.json()
         

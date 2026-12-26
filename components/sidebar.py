@@ -46,7 +46,7 @@ def get_config():
     if config["add_shadow"]:
         config["shadow_type"] = st.sidebar.selectbox(
             "Shadow Type",
-            ["Natural", "Drop"]
+            ["Regular", "Float"]
         ).lower()
     
     # Lifestyle Shot Settings

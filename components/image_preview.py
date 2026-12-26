@@ -5,10 +5,13 @@ import io
 
 def download_image(url):
     """Download image from URL and return as bytes."""
-    response = requests.get(url)
-    if response.status_code == 200:
-        return response.content
-    return None
+    try:
+        response = requests.get(url, timeout=60)
+        if response.status_code == 200:
+            return response.content
+        return None
+    except Exception:
+        return None
 
 def render_image_preview(result):
     """Render the image preview with download options."""
