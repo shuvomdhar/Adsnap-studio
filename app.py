@@ -269,7 +269,7 @@ def main():
             col1, col2 = st.columns(2)
             
             with col1:
-                st.image(uploaded_file, caption="Original Image", use_column_width=True)
+                st.image(uploaded_file, caption="Original Image", width="stretch")
                 
                 # Product editing options
                 edit_option = st.selectbox("Select Edit Option", [
@@ -628,7 +628,7 @@ def main():
             
             with col2:
                 if st.session_state.edited_image:
-                    st.image(st.session_state.edited_image, caption="Edited Image", use_column_width=True)
+                    st.image(st.session_state.edited_image, caption="Edited Image", width="stretch")
                     image_data = download_image(st.session_state.edited_image)
                     if image_data:
                         st.download_button(
@@ -653,7 +653,7 @@ def main():
             
             with col1:
                 # Display original image
-                st.image(uploaded_file, caption="Original Image", use_column_width=True)
+                st.image(uploaded_file, caption="Original Image", width="stretch")
                 
                 # Get image dimensions for canvas
                 img = Image.open(uploaded_file)
@@ -690,6 +690,7 @@ def main():
                     height=canvas_height,
                     width=canvas_width,
                     key="canvas",
+                    return_image_data=True,
                 )
                 
                 # Options for generation
@@ -785,7 +786,7 @@ def main():
             
             with col2:
                 if st.session_state.edited_image:
-                    st.image(st.session_state.edited_image, caption="Generated Result", use_column_width=True)
+                    st.image(st.session_state.edited_image, caption="Generated Result", width="stretch")
                     image_data = download_image(st.session_state.edited_image)
                     if image_data:
                         st.download_button(
@@ -809,7 +810,7 @@ def main():
             
             with col1:
                 # Display original image
-                st.image(uploaded_file, caption="Original Image", use_column_width=True)
+                st.image(uploaded_file, caption="Original Image", width="stretch")
                 
                 # Get image dimensions for canvas
                 img = Image.open(uploaded_file)
@@ -842,6 +843,7 @@ def main():
                     height=canvas_height,
                     width=canvas_width,
                     key="erase_canvas",
+                    return_image_data=True,
                 )
                 
                 # Options for erasing
@@ -880,7 +882,7 @@ def main():
             
             with col2:
                 if st.session_state.edited_image:
-                    st.image(st.session_state.edited_image, caption="Result", use_column_width=True)
+                    st.image(st.session_state.edited_image, caption="Result", width="stretch")
                     image_data = download_image(st.session_state.edited_image)
                     if image_data:
                         st.download_button(
