@@ -17,19 +17,51 @@ import requests
 import json
 import time
 import base64
-from streamlit_drawable_canvas import st_canvas
 import numpy as np
-
-# Configure Streamlit page
-st.set_page_config(
-    page_title="AdSnap Studio",
-    page_icon="🎨",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
 
 # Load environment variables
 load_dotenv()
+
+# URL of the Streamlit deployment that Vercel should redirect to.
+STREAMLIT_APP_URL = os.getenv("STREAMLIT_APP_URL", "https://snap-shot.streamlit.app/")
+
+
+async def app(scope, receive, send):
+    """
+    ASGI entrypoint for Vercel.
+
+    Streamlit needs its own persistent server, so Vercel cannot host it
+    directly. This redirects visitors to the deployed Streamlit application
+    while allowing the Vercel Python build to succeed.
+    """
+    if scope["type"] == "lifespan":
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                await send({"type": "lifespan.shutdown.complete"})
+                return
+        return
+
+    if scope["type"] == "http":
+        body = f"Redirecting to {STREAMLIT_APP_URL}".encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 302,
+                "headers": [
+                    (b"location", STREAMLIT_APP_URL.encode("utf-8")),
+                    (b"content-type", b"text/plain; charset=utf-8"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    if scope["type"] == "websocket":
+        await send({"type": "websocket.close", "code": 1000})
 
 
 def get_secret_api_key():
@@ -141,6 +173,16 @@ def auto_check_images(status_container):
     return False
 
 def main():
+    from streamlit_drawable_canvas import st_canvas
+
+    # Configure Streamlit page (must be the first Streamlit command)
+    st.set_page_config(
+        page_title="AdSnap Studio",
+        page_icon="🎨",
+        layout="wide",
+        initial_sidebar_state="expanded"
+    )
+
     st.title("AdSnap Studio")
     initialize_session_state()
     
